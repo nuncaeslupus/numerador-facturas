@@ -68,6 +68,10 @@ publica en npm y en el registro de MCP. La primera no llega al registro por sí 
 también su tag, con la publicación en npm ya hecha. Publica en npm antes de fusionar a `main`:
 la web anuncia este nombre de paquete, y hasta entonces cualquiera podría registrarlo.
 
+El tag tiene que apuntar a un commit de `main`. La web sirve el `.mcpb` construido desde el tag
+de la versión que hay en npm, no desde `main`: así una versión es siempre el mismo programa, y un cambio en `src/`
+o `mcp/` no llega a la descarga hasta que se publica una versión nueva.
+
 ## Licencia
 
 MIT

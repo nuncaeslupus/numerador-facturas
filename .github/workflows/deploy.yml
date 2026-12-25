@@ -3,6 +3,10 @@ name: Deploy
 on:
   push:
     branches: [main]
+  # A new release changes the .mcpb the site serves (see the build job).
+  workflow_run:
+    workflows: ["Release MCP"]
+    types: [completed]
   workflow_dispatch:
 
 # Least privilege: the build job (which runs dependency lifecycle scripts via
@@ -17,21 +21,37 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # the release tags, for the .mcpb
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
       - run: npm run build
+      - run: npm test
 
-      - uses: actions/configure-pages@v5
+      # The build packs a .mcpb from main, which can hold unreleased changes under the released
+      # version number. Serve the one built from the tag of the version on npm instead: a tag alone
+      # is not a release, as its checks can have failed.
+      - name: Serve the released .mcpb
+        run: |
+          version=$(npm view numerador-facturas-mcp version)
+          tag="mcp-v$version"
+          git worktree add "$RUNNER_TEMP/release" "$tag"
+          npm --prefix "$RUNNER_TEMP/release" ci --ignore-scripts
+          (cd "$RUNNER_TEMP/release" && npm run build:mcp)
+          cp "$RUNNER_TEMP/release/public/numerador-facturas.mcpb" dist/
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: dist
 
@@ -46,4 +66,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
