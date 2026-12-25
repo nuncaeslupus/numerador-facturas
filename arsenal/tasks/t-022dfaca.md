@@ -22,7 +22,9 @@ Do:
   dictionaries), is listed as skipped and is not numbered.
 - Tests: a truncated synthetic PDF is refused by the shared check; the MCP tests keep passing.
 
+The gate looks for a test named `test_truncated_pdf_is_refused`: write it first and see it fail.
+
 ## Acceptance gate
 ```bash
-npx vitest run tests/stamp.test.ts tests/mcp.test.ts tests/i18n.test.ts
+grep -q "test_truncated_pdf_is_refused" tests/stamp.test.ts && npx vitest run tests/stamp.test.ts tests/mcp.test.ts tests/i18n.test.ts
 ```

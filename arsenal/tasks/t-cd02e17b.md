@@ -17,5 +17,5 @@ navigates between them. Default if Ivan does not answer: leave as is.
 
 ## Acceptance gate
 ```bash
-make check
+make check && test -f dist/en/index.html && grep -q hreflang dist/index.html
 ```

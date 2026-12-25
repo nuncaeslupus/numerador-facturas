@@ -27,5 +27,5 @@ Found in the 25 Dec 2026 error review (main 34133d0). All low; each is one small
 
 ## Acceptance gate
 ```bash
-make check
+! grep -q 'prompt(' src/main.ts && ! grep -q 'italiano, alemán y chino' README.md && make check
 ```

@@ -19,7 +19,9 @@ Do: in `resolveRange` reject a start or end that is not a safe integer >= 0 with
 message (new `NumberingError` key in the 9 dictionaries), and keep `errNegative` for the end-only case.
 The MCP schema already enforces integers; this makes the shared function safe by itself.
 
+The gate looks for a test named `test_resolveRange_rejects_non_integer`: write it first and see it fail.
+
 ## Acceptance gate
 ```bash
-npx vitest run tests/format.test.ts tests/i18n.test.ts
+grep -q "test_resolveRange_rejects_non_integer" tests/format.test.ts && npx vitest run tests/format.test.ts tests/i18n.test.ts
 ```

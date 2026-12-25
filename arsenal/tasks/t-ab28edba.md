@@ -19,7 +19,9 @@ Do:
 - Keep `current` pointing at the same entry after any sort, move or delete.
 - Put the ordering decision in a pure function (in `src/order.ts`) and unit-test it.
 
+The gate looks for a test named `test_manual_order_survives_adding_files`: write it first and see it fail.
+
 ## Acceptance gate
 ```bash
-npx vitest run tests/order.test.ts
+grep -q "test_manual_order_survives_adding_files" tests/order.test.ts && npx vitest run tests/order.test.ts
 ```
