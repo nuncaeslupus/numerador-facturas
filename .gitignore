@@ -28,6 +28,7 @@ public/pdfjs/
 public/numerador-facturas.mcpb
 mcp/dist/
 mcp/LICENSE
+test-results/
 
 # Scripts locales de apoyo (muestras sintéticas, etc.)
 tmp/

@@ -245,6 +245,38 @@ button:disabled {
   cursor: not-allowed;
 }
 
+#continue {
+  margin-top: 10px;
+}
+
+dialog {
+  max-width: min(26rem, 90vw);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+dialog label {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+dialog input {
+  width: 100%;
+  margin-top: 10px;
+}
+
+dialog button.primary {
+  margin: 0;
+  width: auto;
+  padding: 4px 14px;
+}
+
 .drop {
   position: relative;
   align-items: center;

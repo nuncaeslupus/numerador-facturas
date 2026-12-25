@@ -1,4 +1,4 @@
-.PHONY: sync dev build preview test lint format format-check typecheck check clean update-skills
+.PHONY: sync dev build preview test lint format format-check typecheck check e2e clean update-skills
 
 sync:
 	npm install
@@ -29,6 +29,10 @@ typecheck:
 
 # Full local gate: everything CI runs.
 check: format-check lint typecheck build test
+
+# The page in a real browser, against the build. Needs: npx playwright install chromium
+e2e: build
+	npm run test:e2e
 
 clean:
 	rm -rf dist node_modules mcp/dist mcp/LICENSE public/numerador-facturas.mcpb

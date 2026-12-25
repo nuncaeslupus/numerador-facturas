@@ -4,7 +4,7 @@ const MARKER = /\{n(?::(\d{1,2}))?\}/g;
 export class NumberingError extends Error {
   constructor(
     message: string,
-    readonly key: "errTemplate" | "errNegative" | "errMismatch",
+    readonly key: "errTemplate" | "errInteger" | "errNegative" | "errMismatch" | "fontUnsupported",
     readonly args: number[] = [],
   ) {
     super(message);
@@ -39,6 +39,12 @@ export function resolveRange(
   start?: number,
   end?: number,
 ): { start: number; end: number } {
+  const isNumber = (n?: number) => n === undefined || (Number.isSafeInteger(n) && n >= 0);
+  if (!isNumber(start) || !isNumber(end) || !isNumber((start ?? 0) + count))
+    throw new NumberingError(
+      "Los números inicial y final deben ser enteros, de 0 en adelante",
+      "errInteger",
+    );
   if (start === undefined && end !== undefined) start = end - count + 1;
   start ??= 1;
   if (start < 0)

@@ -49,9 +49,12 @@ sin escribir nada.
 A diferencia de la web, si un archivo está protegido, o detecta que está dañado o incompleto, no
 numera ninguno, para no dejar huecos en la serie. La comprobación mira la estructura del PDF: un
 daño dentro del contenido de una página puede pasar sin detectarse. Tampoco sobrescribe archivos
-existentes, y si falla al escribir borra lo que haya escrito. Rechaza una posición que caiga fuera
-de alguna página, pero no comprueba que el número quepa entero. Las copias de un PDF protegido
+existentes, y si falla al escribir borra lo que haya escrito. Rechaza el lote
+si el número, con su recuadro, no cabe entero en alguna página. Las copias de un PDF protegido
 salen sin contraseña.
+
+Una factura con firma digital se numera, pero la firma deja de ser válida en la copia (el original
+no cambia). El resultado las enumera en `signed`.
 
 ## Publicar
 

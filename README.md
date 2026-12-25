@@ -44,7 +44,8 @@ El número se estampa en cada página; la salida es un ZIP con un PDF por factur
 
 1. **Archivos** — elige o arrastra los PDFs. Se ordenan por nombre (orden natural: `2`
    antes que `10`) o por fecha de modificación; luego puedes reordenarlos arrastrando o
-   con ↑ ↓.
+   con ↑ ↓. Si los reordenas a mano, los que añadas después van al final. Un archivo repetido
+   no se añade dos veces.
 2. **Numeración** — plantilla con un marcador: `{n:4}` rellena con ceros (`0007`), `{n}`
    sin ceros. Indica el número inicial **o** el final; el otro se calcula según el número
    de archivos. Si das ambos y no cuadran, avisa.
@@ -53,14 +54,18 @@ El número se estampa en cada página; la salida es un ZIP con un PDF por factur
    derecha). Así funciona igual en A4 y en recibos más bajos. Fuente, tamaño y color del
    número, y un recuadro opcional detrás con su color y margen.
 4. **Resultado** — un ZIP con un PDF por factura (`F-0001_original.pdf`) y/o un único PDF
-   con todas juntas.
+   con todas juntas. Al terminar puedes seguir con otro lote desde el número siguiente. Si el
+   número no cabe en alguna página, la página lo marca y no deja numerar.
 
 Los PDFs protegidos se abren: si piden contraseña, la página la pregunta (no se guarda). La
-copia numerada sale **sin protección**. Los archivos que no se pueden leer se avisan arriba
-de la lista y no se numeran.
+copia numerada sale **sin protección**. Los archivos que no se pueden leer, o que están
+incompletos o dañados, se marcan en la lista, se avisan junto al botón de descarga y no se numeran.
 
-Disponible en español, inglés, francés, italiano, alemán y chino (según el idioma del
-navegador, o el que elijas arriba). La configuración se recuerda en el navegador
+**Facturas firmadas:** numerar una factura con firma digital invalida la firma en la copia. La
+página lo avisa en su fila; conserva el original, que no cambia.
+
+Disponible en español, catalán, inglés, francés, italiano, alemán, portugués, chino y japonés
+(según el idioma del navegador, o el que elijas arriba). La configuración se recuerda en el navegador
 (`localStorage`).
 
 ## Privacidad
@@ -86,6 +91,7 @@ la vista previa y [fflate](https://github.com/101arrowz/fflate) para el ZIP.
 make sync     # npm install
 make dev      # servidor local
 make check    # formato, lint, tipos, build y tests
+make e2e      # la página en un navegador real (Playwright)
 ```
 
 Los tests usan PDFs sintéticos. Cada push a `main` se publica en GitHub Pages

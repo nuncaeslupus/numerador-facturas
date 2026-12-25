@@ -1,16 +1,14 @@
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { PDFDocument } from "@cantoo/pdf-lib";
-import { formatNumber, resolveRange } from "../src/format";
+import { planBatch, type BatchFile } from "../src/batch";
 import { sortFiles } from "../src/order";
-import { outputName, zipFiles } from "../src/output";
+import { zipFiles } from "../src/output";
 import {
-  checkEncodable,
+  findOffPage,
   mergePdfs,
-  needsPassword,
-  openPdf,
+  readPdf,
   stampPdf,
-  visibleSize,
+  type ReadPdf,
   type StampOptions,
 } from "../src/stamp";
 
@@ -33,11 +31,15 @@ export interface NumberReport {
   count: number;
   outputDir: string;
   files: { source: string; number: string; output: string }[];
+  /** Sources with a digital signature: it stays valid in the original, not in the numbered copy. */
+  signed: string[];
   merged?: string;
   zip?: string;
 }
 
-type Opened = Awaited<ReturnType<typeof openPdf>>;
+interface Source extends BatchFile, ReadPdf {
+  path: string;
+}
 
 const isPdf = (p: string) => path.extname(p).toLowerCase() === ".pdf";
 
@@ -72,49 +74,35 @@ async function inOrder(files: string[], by: NumberRequest["sortBy"]): Promise<st
   return sortFiles(items, by).map((i) => i.file);
 }
 
-/**
- * pdf-lib recovers what it can from a damaged file and saves the rest as if nothing had happened,
- * losing pages. Strict loading refuses most of those (but also sound encrypted files, so they load
- * normally), the end marker catches a download that stopped halfway (viewers also look for it in
- * the last 1024 bytes), and the page tree's own count catches lost pages.
- * ponytail: damage inside a page's content stream still passes; only rendering would notice.
- */
-async function assertIntact(raw: Buffer, pdf: Opened, password = ""): Promise<void> {
-  const doc = await PDFDocument.load(
-    raw,
-    pdf.bytes === raw ? { throwOnInvalidObject: true } : { password, ignoreEncryption: true },
-  );
-  const pages = doc.getPageCount();
-  if (!pages || pages !== doc.catalog.Pages().Count().asNumber()) {
-    throw new Error("Faltan páginas");
+async function readAll(files: string[], password?: string): Promise<Source[]> {
+  const read: Source[] = [];
+  for (const file of files) {
+    const base = { path: file, name: path.basename(file) };
+    const raw = await readFile(file).catch(() => null); // without permission, or gone meanwhile
+    const pdf = raw ? await readPdf(raw, password) : "invalidPdf";
+    read.push(
+      typeof pdf === "string"
+        ? { ...base, bytes: new Uint8Array(), pages: [], signed: false, problem: pdf }
+        : { ...base, ...pdf },
+    );
   }
-  if (!raw.subarray(-1024).includes("%%EOF")) throw new Error("Archivo incompleto");
+  return read;
 }
 
 /**
- * Opens every file before numbering anything: unlike the web page, which skips what it cannot
- * read and shows it, an unattended run must not leave a gap in a correlative series.
+ * Unlike the web page, which skips what it cannot read and shows it, an unattended run must not
+ * leave a gap in a correlative series.
  */
-async function openAll(files: string[], password?: string): Promise<Opened[]> {
-  const opened: Opened[] = [];
-  const locked: string[] = [];
-  const broken: string[] = [];
-  for (const file of files) {
-    try {
-      const raw = await readFile(file);
-      const pdf = await openPdf(raw, password);
-      await assertIntact(raw, pdf, password);
-      opened.push(pdf);
-    } catch (e) {
-      (needsPassword(e) ? locked : broken).push(file);
-    }
-  }
+function assertNoneSkipped(skipped: Source[]): void {
+  if (!skipped.length) return;
+  const list = (files: Source[]) => files.map((f) => f.path).join(", ");
+  const locked = skipped.filter((f) => f.problem === "lockedPdf");
+  const broken = skipped.filter((f) => f.problem !== "lockedPdf");
   const problems = [
-    ...(locked.length ? [`Protegidos con contraseña: ${locked.join(", ")}`] : []),
-    ...(broken.length ? [`Ilegibles o incompletos: ${broken.join(", ")}`] : []),
+    ...(locked.length ? [`Protegidos con contraseña: ${list(locked)}`] : []),
+    ...(broken.length ? [`Ilegibles o incompletos: ${list(broken)}`] : []),
   ];
-  if (problems.length) throw new Error(`No se ha numerado nada. ${problems.join(". ")}`);
-  return opened;
+  throw new Error(`No se ha numerado nada. ${problems.join(". ")}`);
 }
 
 async function assertFree(targets: string[]): Promise<void> {
@@ -130,41 +118,43 @@ async function assertFree(targets: string[]): Promise<void> {
 
 /**
  * Numbers a batch into new files: originals are never touched and nothing is overwritten.
- * ponytail: holds the whole batch in memory, parsed; thousands of large scans would need batches.
+ * ponytail: holds the whole batch in memory; thousands of large scans would need batches.
  */
 export async function numberInvoices(r: NumberRequest): Promise<NumberReport> {
-  const files = await inOrder(await listPdfs(r.paths), r.sortBy);
-  const opened = await openAll(files, r.password);
+  const files = await readAll(await inOrder(await listPdfs(r.paths), r.sortBy), r.password);
+  assertNoneSkipped(files.filter((f) => f.problem));
 
-  const offPage = files.filter((_, i) =>
-    opened[i].doc.getPages().some((page) => {
-      const { width, height } = visibleSize(page);
-      return r.stamp.xMm >= width || r.stamp.yMm >= height;
-    }),
-  );
+  const { items, bundle } = planBatch(files, {
+    template: r.template,
+    start: r.start,
+    end: r.end,
+    bundle: (first, last) => `facturas_${first}_a_${last}`,
+  });
+  const offPage = await findOffPage(items, r.stamp);
   if (offPage.length) {
-    throw new Error(`La posición queda fuera de la página en: ${offPage.join(", ")}`);
+    const list = offPage.map((f) => f.path).join(", ");
+    throw new Error(`El número no cabe entero en la página en: ${list}`);
   }
 
-  const { start } = resolveRange(files.length, r.start, r.end);
-  const numbers = files.map((_, i) => formatNumber(r.template, start + i));
-  await checkEncodable(numbers[0], r.stamp.font);
-
-  const outputDir = r.outputDir ?? path.join(path.dirname(files[0]), "numeradas");
+  const outputDir = r.outputDir ?? path.join(path.dirname(files[0].path), "numeradas");
   if (!path.isAbsolute(outputDir)) throw new Error(`La ruta debe ser absoluta: ${outputDir}`);
   const output = (name: string) => path.join(outputDir, name);
-  const plan = files.map((source, i) => ({
-    source,
-    number: numbers[i],
-    output: output(outputName(numbers[i], path.basename(source))),
+  const plan = items.map((i) => ({
+    source: i.file.path,
+    number: i.number,
+    output: output(i.output),
   }));
-  const label = outputName(`facturas_${numbers[0]}_a_${numbers[numbers.length - 1]}`, "").replace(
-    /_$/,
-    "",
-  );
-  const merged = r.merge ? output(`${label}.pdf`) : undefined;
-  const zip = r.zip ? output(`${label}.zip`) : undefined;
-  const report = { dryRun: r.dryRun, count: files.length, outputDir, files: plan, merged, zip };
+  const merged = r.merge ? output(`${bundle}.pdf`) : undefined;
+  const zip = r.zip ? output(`${bundle}.zip`) : undefined;
+  const report: NumberReport = {
+    dryRun: r.dryRun,
+    count: items.length,
+    outputDir,
+    files: plan,
+    signed: files.filter((f) => f.signed).map((f) => f.path),
+    merged,
+    zip,
+  };
 
   await assertFree([
     ...plan.map((p) => p.output),
@@ -176,13 +166,12 @@ export async function numberInvoices(r: NumberRequest): Promise<NumberReport> {
   // Everything is built before the first write, and a failed write removes what this run wrote:
   // a partial batch would leave a gap in the series and block the retry.
   const stamped: Uint8Array[] = [];
-  for (const [i, { bytes }] of opened.entries())
-    stamped.push(await stampPdf(bytes, numbers[i], r.stamp));
+  for (const { file, number } of items) stamped.push(await stampPdf(file.bytes, number, r.stamp));
 
   const outputs: [string, Uint8Array][] = plan.map((p, i) => [p.output, stamped[i]]);
   if (merged) outputs.push([merged, await mergePdfs(stamped)]);
   if (zip) {
-    const entries = plan.map((p, i) => ({ name: path.basename(p.output), data: stamped[i] }));
+    const entries = items.map((item, i) => ({ name: item.output, data: stamped[i] }));
     outputs.push([zip, zipFiles(entries)]);
   }
 

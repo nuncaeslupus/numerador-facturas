@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { NumberingError, resolveRange } from "../src/format";
-import { I18N, pickLang } from "../src/i18n";
+import { LANGS, loadLang, pickLang } from "../src/i18n";
 
 describe("i18n", () => {
-  it("test_dictionaries_no_empty_strings", () => {
-    for (const [lang, d] of Object.entries(I18N))
-      for (const [k, v] of Object.entries(d))
-        if (typeof v === "string") expect(v, `${lang}.${k}`).not.toBe("");
+  it.each(LANGS)("test_dictionary_%s_has_no_empty_strings", async (lang) => {
+    for (const [k, v] of Object.entries(await loadLang(lang)))
+      if (typeof v === "string") expect(v, k).not.toBe("");
   });
 
   it("test_pickLang_matches_base_tag_else_english", () => {
@@ -19,7 +18,7 @@ describe("i18n", () => {
     expect(pickLang(["nl-NL"])).toBe("en");
   });
 
-  it("test_numbering_error_translates_with_its_args", () => {
+  it("test_numbering_error_translates_with_its_args", async () => {
     const err = (() => {
       try {
         resolveRange(10, 4, 60);
@@ -28,8 +27,8 @@ describe("i18n", () => {
       }
     })()!;
     expect(err.key).toBe("errMismatch");
-    expect(I18N.en[err.key](...(err.args as [number, number, number, number]))).toBe(
-      "4 to 60 is 57 numbers, but there are 10 files",
-    );
+    expect(
+      (await loadLang("en")).errMismatch(...(err.args as [number, number, number, number])),
+    ).toBe("4 to 60 is 57 numbers, but there are 10 files");
   });
 });

@@ -3,13 +3,24 @@ import {
   PDFArray,
   PDFDocument,
   PDFName,
+  PDFNumber,
   PDFRawStream,
+  PDFString,
   StandardFonts,
   degrees,
 } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 import { PT_PER_MM } from "../src/position";
-import { mergePdfs, needsPassword, openPdf, stampPdf, type StampOptions } from "../src/stamp";
+import {
+  findOffPage,
+  mergePdfs,
+  needsPassword,
+  openPdf,
+  readPdf,
+  stampPdf,
+  type ReadPdf,
+  type StampOptions,
+} from "../src/stamp";
 
 const MM = PT_PER_MM;
 const OPTS: StampOptions = {
@@ -190,5 +201,91 @@ describe("openPdf", () => {
   it("test_openPdf_user_password_given_returns_plain_bytes", async () => {
     const { bytes } = await openPdf(await encrypted("abrir"), "abrir");
     expect((await PDFDocument.load(bytes)).isEncrypted).toBe(false);
+  });
+});
+
+/** A file with one signature field, signed or still empty, reached through a parent field. */
+async function withSignatureField(signed: boolean, userPassword?: string): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  const { context } = doc;
+  const kid = context.obj({
+    T: PDFString.of("firma"),
+    ...(signed ? { V: context.obj({ Type: "Sig" }) } : {}),
+  });
+  const parent = context.obj({ FT: "Sig", Kids: [context.register(kid)] });
+  doc.catalog.set(
+    PDFName.of("AcroForm"),
+    context.obj({ SigFlags: 3, Fields: [context.register(parent)] }),
+  );
+  if (userPassword) doc.encrypt({ userPassword, ownerPassword: `${userPassword}-owner` });
+  return doc.save();
+}
+
+describe("readPdf", () => {
+  it.each([0.4, 0.7])("test_readPdf_file_cut_off_at_%d_is_not_accepted", async (part) => {
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < 6; i++) doc.addPage([595, 842]).drawText(`página ${i}`);
+    const whole = await doc.save({ useObjectStreams: false });
+    expect(((await readPdf(whole)) as ReadPdf).pages).toHaveLength(6);
+    expect(await readPdf(whole.slice(0, Math.floor(whole.length * part)))).toBe("incompletePdf");
+  });
+
+  it("test_readPdf_tells_locked_from_invalid", async () => {
+    const locked = await withSignatureField(false, "abrir");
+    expect(await readPdf(locked)).toBe("lockedPdf");
+    expect(await readPdf(locked, "mal")).toBe("lockedPdf");
+    expect(await readPdf(new TextEncoder().encode("no soy un PDF"))).toBe("invalidPdf");
+  });
+
+  it("test_readPdf_reports_a_signature_only_when_there_is_one", async () => {
+    const signed = async (bytes: Uint8Array, pw?: string) =>
+      ((await readPdf(bytes, pw)) as ReadPdf).signed;
+    expect(await signed(await withSignatureField(true))).toBe(true);
+    expect(await signed(await withSignatureField(true, "abrir"), "abrir")).toBe(true);
+    expect(await signed(await withSignatureField(false))).toBe(false);
+    expect(await signed(await makePdf([[595, 842]]))).toBe(false);
+  });
+});
+
+describe("page fit", () => {
+  const fits = async (width: number, o: Partial<StampOptions>, number = "F-0001") => {
+    const file = { pages: [{ width, height: 100 }] };
+    return (await findOffPage([{ file, number }], { ...OPTS, ...o })).length === 0;
+  };
+
+  it("test_number_wider_than_the_space_left_does_not_fit", async () => {
+    expect(await fits(210, {})).toBe(true);
+    expect(await fits(20, {})).toBe(false); // the anchor is inside, the text is not
+    expect(await fits(210, { yMm: 98 })).toBe(false);
+    expect(await fits(210, { xMm: -1 })).toBe(false);
+  });
+
+  it("test_the_box_counts_too", async () => {
+    expect(await fits(210, { xMm: 0 })).toBe(true);
+    expect(await fits(210, { xMm: 0, background: true })).toBe(false);
+  });
+
+  it("test_only_the_files_that_fail_are_returned", async () => {
+    const a4 = { pages: [{ width: 210, height: 297 }] };
+    const mixed = { pages: [...a4.pages, { width: 20, height: 297 }] };
+    const items = [a4, mixed].map((file) => ({ file, number: "F-0001" }));
+    expect(await findOffPage(items, OPTS)).toEqual([mixed]);
+  });
+
+  it.each([0, 90])("test_user_unit_is_applied_to_size_and_stamp_rotated_%d", async (rotation) => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 300]);
+    page.setRotation(degrees(rotation));
+    page.node.set(PDFName.of("UserUnit"), PDFNumber.of(2));
+    const bytes = await doc.save();
+
+    const { pages } = (await readPdf(bytes)) as ReadPdf;
+    expect(pages[0].width).toBeCloseTo(600 / MM);
+
+    const [[text]] = await readText(await stampPdf(bytes, "F-1", OPTS));
+    const [x, y] = await expectedBaseline("F-1", 600 / MM);
+    expect(text.at[0]).toBeCloseTo(x, 1);
+    expect(text.at[1]).toBeCloseTo(y, 1);
   });
 });
