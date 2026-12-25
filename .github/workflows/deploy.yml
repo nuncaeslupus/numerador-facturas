@@ -38,11 +38,12 @@ jobs:
       - run: npm test
 
       # The build packs a .mcpb from main, which can hold unreleased changes under the released
-      # version number. Serve the one built from the latest release tag instead.
+      # version number. Serve the one built from the tag of the version on npm instead: a tag alone
+      # is not a release, as its checks can have failed.
       - name: Serve the released .mcpb
         run: |
-          tag=$(git tag --list 'mcp-v*' --sort=-v:refname | head -n 1)
-          test -n "$tag"
+          version=$(npm view numerador-facturas-mcp version)
+          tag="mcp-v$version"
           git worktree add "$RUNNER_TEMP/release" "$tag"
           npm --prefix "$RUNNER_TEMP/release" ci --ignore-scripts
           (cd "$RUNNER_TEMP/release" && npm run build:mcp)
