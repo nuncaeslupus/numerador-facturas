@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatNumber, parseTemplate, resolveRange } from "../src/format";
+import { formatNumber, parseTemplate, resolveRange, type NumberingError } from "../src/format";
 
 describe("formatNumber", () => {
   it("test_formatNumber_padded_template_returns_F0007", () => {
@@ -34,4 +34,23 @@ describe("resolveRange", () => {
   it("rejects an end that would start below zero", () => {
     expect(() => resolveRange(10, undefined, 3)).toThrow();
   });
+});
+
+it.each([
+  [1.5, undefined],
+  [1e21, undefined],
+  [-2, undefined],
+  [NaN, undefined],
+  [undefined, 2.5],
+  [undefined, -1],
+  [Number.MAX_SAFE_INTEGER, undefined],
+])("test_resolveRange_rejects_anything_but_whole_numbers_%s_%s", (start, end) => {
+  const thrown = (() => {
+    try {
+      resolveRange(3, start, end);
+    } catch (e) {
+      return (e as NumberingError).key;
+    }
+  })();
+  expect(thrown).toBe("errInteger");
 });

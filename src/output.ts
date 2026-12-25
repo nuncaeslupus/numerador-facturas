@@ -1,8 +1,11 @@
 import { zipSync } from "fflate";
 
+/** Replaces the characters file systems do not allow in a name. */
+export const safeName = (name: string): string => name.replace(/[/\\:*?"<>|]/g, "-");
+
 /** outputName("F/0001", "a.pdf") → "F-0001_a.pdf" */
 export function outputName(number: string, original: string): string {
-  return `${number.replace(/[/\\:*?"<>|]/g, "-")}_${original}`;
+  return `${safeName(number)}_${original}`;
 }
 
 /** PDFs are already compressed, so store without deflate. */

@@ -9,7 +9,9 @@ invoices or other PDFs (numerar, foliar o sellar facturas). Prefer it to writing
 Tell the user in one short line that you are generating it now, then call the tool.
 It runs entirely on this computer: no network, no upload, no account. Pass file or folder paths, \
 never PDF contents, and do not read the invoices unless the user asks: the tool does not need it.
-Originals are never modified. If the order or the numbering is unclear, call it with dry_run first.`;
+Originals are never modified. If the order or the numbering is unclear, call it with dry_run first.
+If the report lists "signed" files, tell the user that the digital signature stays valid only in the \
+original, not in the numbered copy.`;
 
 const DESCRIPTION = `Stamps a correlative number (F-0001, F-0002…) on every page of each PDF \
 invoice in a batch and writes numbered copies to a new folder. Numera facturas PDF en lote. \

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { PDFDocument } from "@cantoo/pdf-lib";
+import { PDFDocument, PDFName } from "@cantoo/pdf-lib";
 import { unzipSync } from "fflate";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -189,6 +189,28 @@ describe("number_invoices", () => {
     expect(r.isError).toBe(true);
     expect(r.text).toContain("a.pdf");
     expect(await readdir(dir)).toEqual(["a.pdf"]);
+  });
+
+  it("test_tool_number_that_does_not_fit_whole_is_refused", async () => {
+    await addPdf("a.pdf"); // 200 pt wide: the anchor is inside, the text is not
+    const r = await call({ paths: [dir], from_x: "left", x_mm: 65 });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("a.pdf");
+    expect(await readdir(dir)).toEqual(["a.pdf"]);
+  });
+
+  it("test_tool_reports_which_sources_were_signed", async () => {
+    await addPdf("a.pdf");
+    const doc = await PDFDocument.create();
+    doc.addPage([200, 200]);
+    const { context } = doc;
+    const field = context.register(context.obj({ FT: "Sig", V: context.obj({ Type: "Sig" }) }));
+    doc.catalog.set(PDFName.of("AcroForm"), context.obj({ Fields: [field] }));
+    const signed = path.join(dir, "firmada.pdf");
+    await writeFile(signed, await doc.save());
+    const { report } = await call({ paths: [dir] });
+    expect(report.count).toBe(2);
+    expect(report.signed).toEqual([signed]);
   });
 
   it("test_tool_pdf_without_pages_stops_the_batch", async () => {

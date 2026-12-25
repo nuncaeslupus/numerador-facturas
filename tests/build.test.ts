@@ -20,9 +20,16 @@ it.runIf(existsSync("dist/index.html"))("test_build_serves_the_mcp_download", ()
 });
 
 it("test_src_makes_no_network_calls", () => {
-  const files = ["main", "stamp", "format", "order", "output", "position"].map(
-    (f) => `src/${f}.ts`,
-  );
+  const files = [
+    "main",
+    "stamp",
+    "format",
+    "order",
+    "output",
+    "position",
+    "batch",
+    "i18n/index",
+  ].map((f) => `src/${f}.ts`);
   for (const f of [...files, "mcp/number.ts", "mcp/server.ts", "mcp/main.ts"]) {
     expect(readFileSync(f, "utf8")).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/);
   }
